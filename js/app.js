@@ -26,9 +26,19 @@
       Object.keys(TOPICS).filter(k => have.has(k)).map(k => `<button class="chip ${topic === k ? 'on' : ''}" data-v="${k}">${TOPICS[k]}</button>`).join('');
   }
   // רמה בפועל: בשפה שלומדים מאפס מתחילים מבסיסית ומתקדמים לפי המסלול
+  // מסלול "מאפס" באנגלית: נבחר לפי פרופיל (מבחן הרמה ממליץ, או בחירה ידנית)
+  function isZero() { return !!(LD().zero && S.lang().zero); }
+  function isBeginner() { return !!LD().beginner || isZero(); }
+  function begText(k) { return isZero() ? LD().zero[k] : LD()[k]; }
+  // רמה לכל שפה בנפרד (נקבעת במבחן הרמה); אם עוד לא נקבעה – ההגדרה הכללית
+  function getLevel() { return S.lang().level || S.settings().level; }
+  function setLevel(v) { S.lang().level = v; S.setSetting('level', v); S.save(); }
+  // מאגרים לפי מסלול: פריטי "מאפס" (z) מופיעים רק במסלול מאפס
+  function wordsPool() { const z = isZero(); return LD().words.filter(w => !w.z || z); }
+  function dictPool() { const z = isZero(); return LD().dictation.filter(x => z ? (x.z || x.lvl > 1) : !x.z); }
   function effLevel() {
-    const lvl = S.settings().level;
-    if (!LD().beginner) return lvl;
+    const lvl = getLevel();
+    if (!isBeginner()) return lvl;
     const st = (S.lang().lessons) || {};
     const done = lessons().filter(l => st[l.id] && st[l.id].done).length;
     return Math.min(lvl, 1 + Math.floor(done / 4));
@@ -274,11 +284,11 @@
     const dailyDoneToday = L.dailyDone === S.today();
     const anyLesson = Object.keys(L.lessons || {}).length > 0;
     const topPattern = Object.entries(L.patterns).sort((a, b) => (b[1].errors - b[1].fixed) - (a[1].errors - a[1].fixed))[0];
-    if (LD().beginner && !anyLesson) {
+    if (isBeginner() && !anyLesson) {
       const fl = lessons()[0];
-      reco = `<div class="card reco"><h3>${LD().flag} מתחילים ${esc(LD().nameHe)} מאפס</h3><p class="muted">${esc(LD().welcome || '')}</p><button data-go="#lesson/${fl.id}">לשיעור הראשון: ${esc(fl.title)}</button> <a href="#daily" style="color:#fff;margin-inline-start:10px">או השיעור היומי</a></div>`;
+      reco = `<div class="card reco"><h3>${LD().flag} מתחילים ${esc(LD().nameHe)} מאפס</h3><p class="muted">${esc(begText('welcome') || '')}</p><button data-go="#lesson/${fl.id}">לשיעור הראשון: ${esc(fl.title)}</button> <a href="#placement" style="color:#fff;margin-inline-start:10px">כבר יודע קצת? מבחן רמה</a></div>`;
     } else if (!L.placed && !anyLesson) {
-      reco = `<div class="card reco"><h3>🧭 בוא נמצא את נקודת הפתיחה שלך</h3><p class="muted">מבחן מיקום קצר (5 דקות): 18 מילים בהכתבה. לפי התוצאה נדע מאיזה שלב להתחיל, ולא תבזבז זמן על מה שאתה כבר יודע.</p><button data-go="#placement">למבחן המיקום</button> <a href="#method" style="color:#fff;margin-inline-start:10px">איך השיטה עובדת?</a></div>`;
+      reco = `<div class="card reco"><h3>🧭 בוא נמצא את הרמה שלך</h3><p class="muted">מבחן רמה קצר (5-7 דקות): הבנת מילים והכתבה. לפי התוצאה כל התרגילים יותאמו לך. לא יודע ${esc(LD().nameHe)} בכלל? יש גם מסלול מאפס.</p><button data-go="#placement">למבחן הרמה</button> <a href="#" id="zeroLink" style="color:#fff;margin-inline-start:10px">אני מתחיל מאפס</a></div>`;
     } else if (!dailyDoneToday) {
       reco = `<div class="card reco"><h3>▶ השיעור היומי (כ-15 דקות)</h3><p class="muted">חזרה, לימוד חדש, קריאה בקול והכתבה, בסדר שהכי עוזר לזכור.</p><button data-go="#daily">התחל את השיעור היומי</button></div>`;
     } else if (due > 0) {
@@ -298,7 +308,7 @@
           <div class="avatar">${p.emoji}</div>
           <div class="spacer">
             <h2 style="margin:0">שלום ${esc(p.name)}</h2>
-            <a href="#profiles" class="small">החלף פרופיל</a>
+            <a href="#profiles" class="small">החלף פרופיל</a> <span class="small muted">· רמה: ${isZero() ? 'מאפס' : LEVELS[getLevel()]} (<a href="#placement">מבחן רמה</a>)</span>
           </div>
           <select id="langSel" style="width:auto">
             ${LANGS.map(l => `<option value="${l.code}" ${l.code === set.lang ? 'selected' : ''} ${window.LANG_DATA[l.code] ? '' : 'disabled'}>${l.label}</option>`).join('')}
@@ -331,6 +341,8 @@
       </div>`;
 
     view.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.go; }));
+    const zl = view.querySelector('#zeroLink');
+    if (zl) zl.addEventListener('click', e => { e.preventDefault(); startFromZero(); });
     view.querySelector('#langSel').addEventListener('change', e => {
       if (!window.LANG_DATA[e.target.value]) { toast('השפה הזו תתווסף בקרוב'); e.target.value = set.lang; return; }
       S.setSetting('lang', e.target.value);
@@ -383,7 +395,8 @@
     root.querySelectorAll('[data-sayslow]').forEach(b => b.addEventListener('click', () => speak(b.dataset.sayslow, true)));
   }
 
-  function lessons() { return (LD().phonics && LD().phonics.lessons) || []; }
+  function phonicsLessons() { return (LD().phonics && LD().phonics.lessons) || []; }
+  function lessons() { return isZero() ? LD().zero.lessons.concat(phonicsLessons()) : phonicsLessons(); }
   function lessonWordInfo(word) {
     const lw = word.toLowerCase();
     for (const l of lessons()) { const x = l.words.find(y => y.w.toLowerCase() === lw); if (x) return x; }
@@ -631,14 +644,16 @@
     view.innerHTML = `
       <div class="card">
         <h2>🏫 מסלול לימוד ${LD().flag}</h2>
-        ${LD().courseIntro ? `<p class="muted" style="margin:0">${LD().courseIntro}</p>` : `<p class="muted" style="margin:0">כאן לומדים את מה שלומדים בבית ספר: <b>איך כל צליל ב${LD().nameHe} נכתב באותיות</b>. בכל שלב יש הסבר קצר, טבלת צלילים, ותרגול בשלושה חלקים: שמע ובחר, השלם את הצליל, הכתבה.</p>`}
-        <p class="small muted">יודע כבר שלב מסוים? בכל שיעור יש "מבחן קצר". מי שעובר אותו מדלג לשלב הבא. אפשר גם לעשות <a href="#placement">מבחן מיקום</a> לכל המסלול.</p>
+        ${begText('courseIntro') ? `<p class="muted" style="margin:0">${begText('courseIntro')}</p>` : `<p class="muted" style="margin:0">כאן לומדים את מה שלומדים בבית ספר: <b>איך כל צליל ב${LD().nameHe} נכתב באותיות</b>. בכל שלב יש הסבר קצר, טבלת צלילים, ותרגול בשלושה חלקים: שמע ובחר, השלם את הצליל, הכתבה.</p>`}
+        <p class="small muted">יודע כבר שלב מסוים? בכל שיעור יש "מבחן קצר". מי שעובר אותו מדלג לשלב הבא. אפשר גם לעשות <a href="#placement">מבחן רמה</a> לכל המסלול.</p>
+        ${LD().zero ? `<p class="small" style="margin-bottom:0">🌱 מסלול מאפס: <b>${isZero() ? 'פעיל' : 'כבוי'}</b> · <a href="#" id="zeroToggle">${isZero() ? 'עבור למסלול הרגיל' : 'הפעל (למי שלא יודע אנגלית בכלל)'}</a></p>` : ''}
       </div>
-      <h3>חלק א: ${LD().beginner ? 'צלילים, מילים ומשפטים ראשונים' : 'הצלילים והאותיות'}</h3>
+      <h3>חלק א: ${isBeginner() ? 'צלילים, מילים ומשפטים ראשונים' : 'הצלילים והאותיות'}</h3>
       ${lessons().map(l => {
         const x = st[l.id];
         const isNext = nl && nl.id === l.id;
-        return `<a class="list-item" href="#lesson/${l.id}" ${isNext ? 'style="outline:3px solid var(--primary)"' : ''}>
+        const sep = isZero() && l === phonicsLessons()[0] ? `<p class="small muted" style="margin:14px 4px 6px">⬇ אחרי המילים הראשונות: לומדים איך כל צליל נכתב</p>` : '';
+        return sep + `<a class="list-item" href="#lesson/${l.id}" ${isNext ? 'style="outline:3px solid var(--primary)"' : ''}>
           <span class="ic">${x && x.done ? '✅' : l.icon}</span>
           <span class="grow"><b>${esc(l.title)}</b>${isNext ? '<br><span class="small" style="color:var(--primary)">◀ השלב הבא שלך</span>' : ''}</span>
           ${x && x.best != null ? `<span class="small muted">${x.best}%</span>` : ''}<span class="muted">‹</span></a>`;
@@ -647,6 +662,15 @@
       ${spelling.map(r => `<a class="list-item" href="#rule/${r.id}"><span class="ic">${r.icon}</span><span class="grow"><b>${esc(r.title)}</b></span><span class="muted">‹</span></a>`).join('')}
       <h3>חלק ג: דקדוק</h3>
       ${LD().rules.filter(r => r.group === 'grammar').map(r => `<a class="list-item" href="#rule/${r.id}"><span class="ic">${r.icon}</span><span class="grow"><b>${esc(r.title)}</b></span><span class="muted">‹</span></a>`).join('')}`;
+    const zt = view.querySelector('#zeroToggle');
+    if (zt) zt.addEventListener('click', e => {
+      e.preventDefault();
+      const L = S.lang();
+      L.zero = !L.zero;
+      if (L.zero) setLevel(1); else S.save();
+      toast(L.zero ? 'המסלול מאפס הופעל' : 'עברת למסלול הרגיל');
+      renderCourse();
+    });
   }
 
   function renderLesson(id) {
@@ -845,58 +869,160 @@
 
 
   // ===================================================================
-  // מבחן מיקום: 2 מילים מכל שלב במסלול
+  // מבחן רמה (מבחן מיקום): הבנת מילים + הכתבה. קובע רמה (1-3) לשפה,
+  // מסמן שלבים שכבר יושבים, ובאנגלית ממליץ על "מסלול מאפס" כשצריך.
   // ===================================================================
+  function startFromZero() {
+    const L = S.lang();
+    if (LD().zero) L.zero = true;
+    L.placed = true;
+    setLevel(1);
+    const fl = lessons()[0];
+    location.hash = fl ? '#lesson/' + fl.id : '#course';
+  }
+
   function renderPlacement() {
-    setTitle('מבחן מיקום', true);
+    setTitle('מבחן רמה', true);
+    const hasZero = !!LD().zero;
+    const L = S.lang();
     view.innerHTML = `
       <div class="card">
-        <h2>🧭 מבחן מיקום</h2>
-        <p>18 מילים בהכתבה, 2 מכל שלב במסלול, מהקל לקשה. לוקח כ-5 דקות.</p>
+        <h2>🧭 מבחן רמה ${LD().flag}</h2>
+        <p>המבחן בודק מה אתה כבר יודע ב${esc(LD().nameHe)}, ולפי התוצאה כל התרגילים מותאמים לרמה שלך: הכתבה, קריאה בקול, השיעור היומי והמסלול.</p>
         <ul>
-          <li>אין רמזים ואין "תלמד אותי". המטרה רק לבדוק מה כבר יושב טוב.</li>
-          <li>לא יודע? <b>כתוב איך שזה נשמע לך</b>. גם טעות מלמדת אותנו משהו.</li>
-          <li>שלבים שבהם תכתוב נכון את שתי המילים יסומנו כ"עברת", ותתחיל מהשלב הראשון שעוד לא יושב.</li>
+          <li><b>חלק 1 – הבנה (8 שאלות):</b> רואים ושומעים מילה ובוחרים מה הפירוש שלה.</li>
+          <li><b>חלק 2 – הכתבה (כ-15 מילים):</b> שומעים וכותבים. אין רמזים. לא יודע? <b>כתוב איך שזה נשמע לך</b>.</li>
+          <li>מי שמתקשה בחלק 1 לא ממשיך לחלק 2. אין טעם להכתיב לו מילים שהוא עוד לא מכיר.</li>
         </ul>
-        <button class="btn-wide" id="go">התחל ▶</button>
+        <p class="small muted">לוקח כ-5-7 דקות. אפשר לחזור על המבחן מתי שרוצים, למשל אחרי חודש של תרגול.</p>
+        ${L.placeResult ? `<p class="small">התוצאה האחרונה שלך: רמה <b>${LEVELS[L.placeResult.level]}</b>${L.placeResult.zero ? ' (מסלול מאפס)' : ''}.</p>` : ''}
+        <button class="btn-wide" id="go">התחל מבחן ▶</button>
+      </div>
+      <div class="card">
+        <h3>🌱 לא יודע ${esc(LD().nameHe)} בכלל?</h3>
+        <p class="muted" style="margin-top:0">${hasZero ? 'אפשר לדלג על המבחן ולהתחיל במסלול מאפס: מילים ראשונות עם תרגום ואיך אומרים אותן, ומשם בהדרגה לכתיב.' : 'אפשר לדלג על המבחן ולהתחיל מהשלב הראשון במסלול.'}</p>
+        <button class="btn-ghost btn-wide" id="zero">מתחיל מאפס${hasZero ? ' – למסלול מאפס' : ' – לשלב הראשון'}</button>
       </div>`;
-    view.querySelector('#go').addEventListener('click', () => {
-      const map = [];
-      lessons().forEach(l => shuffle(l.words).slice(0, 2).forEach(w => map.push({ word: w.w, he: w.he, lesson: l.id })));
-      startWordSession(map.map(x => ({ word: x.word, he: x.he })), {
-        test: true, kind: 'placement',
-        onFinish: results => {
-          const L = S.lang();
-          const st = lessonState();
-          const byLesson = {};
-          map.forEach(x => {
-            const r = results.find(rr => rr.word === x.word);
-            byLesson[x.lesson] = byLesson[x.lesson] || { ok: 0, n: 0 };
-            byLesson[x.lesson].n++;
-            if (r && r.ok && r.attempt === 1) byLesson[x.lesson].ok++;
-          });
-          lessons().forEach(l => {
-            const b = byLesson[l.id];
-            if (b && b.ok === b.n && !(st[l.id] && st[l.id].done)) st[l.id] = { best: 100, done: true, placed: true, t: Date.now() };
-          });
-          L.placed = true;
-          S.save();
-          points(20);
-          const nl = nextLesson();
-          view.innerHTML = `
-            <div class="card center"><div style="font-size:54px">🧭</div><h2>נקודת הפתיחה שלך</h2>
-              <p>${nl ? `מתחילים מ<b>${esc(nl.title)}</b>` : 'כל השלבים הבסיסיים יושבים טוב! ממשיכים לכללים המתקדמים.'}</p></div>
-            <div class="card">${lessons().map(l => {
-              const b = byLesson[l.id] || { ok: 0, n: 2 };
-              const good = b.ok === b.n;
-              return `<div class="example"><span style="font-size:22px">${good ? '✅' : '📚'}</span><span class="grow">${esc(l.title)}</span><span class="small muted">${b.ok}/${b.n}</span></div>`;
-            }).join('')}</div>
-            <p class="small muted center">המילים שטעית בהן כבר נכנסו לחזרה. ✅ = שלב שעברת, 📚 = שלב שכדאי ללמוד.</p>
-            <button class="btn-wide" data-go="#daily">▶ לשיעור היומי הראשון</button>`;
-          view.querySelector('[data-go]').addEventListener('click', () => { location.hash = '#daily'; });
-        }
+    view.querySelector('#zero').addEventListener('click', startFromZero);
+    view.querySelector('#go').addEventListener('click', runPlacement);
+  }
+
+  function runPlacement() {
+    const hasText = w => w.he && !/^\d+$/.test(w.he) && w.w.indexOf(' ') === -1;
+    const regular = LD().words.filter(w => !w.z && hasText(w));
+    const basicSrc = (LD().zero ? [].concat(...LD().zero.lessons.map(l => l.words)) : phonicsLessons().slice(0, 4).reduce((a, l) => a.concat(l.words), [])).filter(hasText);
+    const byLvl = lv => regular.filter(w => w.lvl === lv);
+    const used = new Set();
+    const pick = (arr, n) => shuffle(arr.filter(w => !used.has(w.w.toLowerCase()))).slice(0, n).map(w => { used.add(w.w.toLowerCase()); return w; });
+    const allHe = basicSrc.concat(regular);
+    const mkQ = (w, lv) => {
+      const wrong = shuffle(allHe.filter(x => x.he !== w.he && x.w.toLowerCase() !== w.w.toLowerCase())).map(x => x.he)
+        .filter((h, i, a) => a.indexOf(h) === i).slice(0, 3);
+      const opts = shuffle([w.he].concat(wrong));
+      return { w: w.w, lv, opts, a: opts.indexOf(w.he) };
+    };
+    const qs = pick(basicSrc, 3).map(w => mkQ(w, 1)).concat(pick(byLvl(2), 3).map(w => mkQ(w, 2)), pick(byLvl(3), 2).map(w => mkQ(w, 3)));
+    const mc = { 1: 0, 2: 0, 3: 0 };
+    let i = 0, answered = false;
+
+    function drawQ() {
+      const q = qs[i];
+      answered = false;
+      view.innerHTML = `
+        <div class="session-top"><span class="small muted">חלק 1 · ${i + 1} / ${qs.length}</span><div class="progress"><div style="width:${i / qs.length * 100}%"></div></div></div>
+        <div class="card center">
+          <p class="small muted" style="margin:0">מה פירוש המילה?</p>
+          <div class="word-big ltr">${esc(q.w)}</div>
+          <button class="btn-plain btn-sm" id="say">🔊 שמע</button>
+          <div class="options" style="margin-top:12px">${q.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}
+            <button class="opt" data-k="-1" style="opacity:.75">🤷 לא יודע</button></div>
+        </div>`;
+      view.querySelector('#say').addEventListener('click', () => speak(q.w));
+      setTimeout(() => speak(q.w), 200);
+      view.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => {
+        if (answered) return;
+        answered = true;
+        const k = +b.dataset.k;
+        const btns = view.querySelectorAll('.opt');
+        btns[q.a].classList.add('right');
+        if (k === q.a) mc[q.lv]++; else if (k >= 0) b.classList.add('wrong');
+        setTimeout(() => { i++; i < qs.length ? drawQ() : afterMc(); }, 650);
+      }));
+    }
+
+    function afterMc() {
+      const total = mc[1] + mc[2] + mc[3];
+      // מתקשה בהבנה בסיסית → אין טעם בהכתבה
+      if (mc[1] <= 1 || total <= 2) return finish({ mc, total, skipped: true });
+      const ph = phonicsLessons().map(l => { const w = pick(l.words.filter(x => x.w.indexOf(' ') === -1), 1)[0]; return w ? { word: w.w, he: w.he, kind: 'ph', lesson: l.id } : null; }).filter(Boolean);
+      const d2 = pick(byLvl(2), 3).map(w => ({ word: w.w, he: w.he, kind: 'd2' }));
+      const d3 = pick(byLvl(3), 3).map(w => ({ word: w.w, he: w.he, kind: 'd3' }));
+      const map = ph.concat(d2, d3);
+      view.innerHTML = `<div class="card center"><div style="font-size:48px">✍️</div><h2>חלק 2: הכתבה</h2>
+        <p>הבנת ${total} מתוך ${qs.length}. עכשיו ${map.length} מילים בהכתבה, מהקל לקשה.</p>
+        <p class="small muted">שומעים את המילה (אפשר לשמוע שוב, גם לאט) וכותבים. לא בטוח? כתוב איך שזה נשמע לך.</p>
+        <button class="btn-wide" id="go2">המשך ▶</button></div>`;
+      view.querySelector('#go2').addEventListener('click', () => {
+        startWordSession(map.map(x => ({ word: x.word, he: x.he })), {
+          test: true, kind: 'placement',
+          onFinish: results => {
+            const ok = x => { const r = results.find(rr => rr.word === x.word); return !!(r && r.ok && r.attempt === 1); };
+            const cnt = arr => arr.filter(ok).length;
+            finish({ mc, total, ph, d2, d3, phOk: cnt(ph), d2Ok: cnt(d2), d3Ok: cnt(d3), okFn: ok });
+          }
+        });
       });
-    });
+    }
+
+    function finish(r) {
+      const L = S.lang();
+      const st = lessonState();
+      let level = 1, zeroRec = false;
+      if (r.skipped) {
+        zeroRec = true;
+      } else {
+        const phAcc = r.ph.length ? r.phOk / r.ph.length : 0;
+        if (phAcc >= 0.6 && r.d2Ok >= 2 && r.mc[2] >= 2) level = 2;
+        if (level === 2 && phAcc >= 0.75 && r.d3Ok >= 2 && r.mc[3] >= 1) level = 3;
+        if (phAcc < 0.35 && r.total < 5) zeroRec = true;
+        // שלבים שהמילה שלהם נכתבה נכון – מסומנים כ"עברת"
+        if (!zeroRec) r.ph.forEach(x => { if (r.okFn(x) && !(st[x.lesson] && st[x.lesson].done)) st[x.lesson] = { best: 100, done: true, placed: true, t: Date.now() }; });
+      }
+      L.placed = true;
+      L.placeResult = { level, zero: zeroRec && !!LD().zero, date: S.today(), mc: r.total, ph: r.ph ? `${r.phOk}/${r.ph.length}` : null };
+      if (LD().zero) L.zero = zeroRec;
+      setLevel(level);
+      points(20);
+      S.logActivity('placement', { level, zero: zeroRec });
+      const nl = nextLesson();
+      const bar = (label, a, b) => `<div class="example"><span class="grow">${label}</span><span class="small muted">${a} / ${b}</span></div>`;
+      const whatNext = zeroRec
+        ? (LD().zero
+          ? `<p>נראה שכדאי להתחיל את ${esc(LD().nameHe)} <b>מאפס</b>. זה בסדר גמור, ככה זה הכי מהיר. הפעלתי לך את <b>המסלול מאפס</b>: מילים ראשונות עם תרגום ואיך אומרים אותן, ואחר כך הכתיב.</p>`
+          : `<p>מתחילים מהשלב הראשון במסלול. ככה זה הכי מהיר.</p>`)
+        : `<p>התרגילים בהכתבה, בקריאה בקול ובשיעור היומי מותאמים עכשיו לרמה <b>${LEVELS[level]}</b>.${nl ? ` במסלול הלימוד ממשיכים מ<b>${esc(nl.title)}</b>.` : ''}</p>`;
+      view.innerHTML = `
+        <div class="card center"><div style="font-size:54px">${zeroRec ? '🌱' : level === 3 ? '🏆' : level === 2 ? '💪' : '🧭'}</div>
+          <h2>${zeroRec && LD().zero ? 'מתחילים מאפס' : 'הרמה שלך: ' + LEVELS[level]}</h2>${whatNext}</div>
+        <div class="card"><h3>פירוט</h3>
+          ${bar('הבנת מילים – בסיסיות', r.mc[1], 3)}${bar('הבנת מילים – בינוניות', r.mc[2], 3)}${bar('הבנת מילים – מתקדמות', r.mc[3], 2)}
+          ${r.skipped ? '<p class="small muted">דילגנו על ההכתבה. קודם מכירים את המילים, ורק אחר כך כותבים אותן.</p>' :
+            bar('הכתבה – צלילים ואותיות', r.phOk, r.ph.length) + bar('הכתבה – מילים בינוניות', r.d2Ok, r.d2.length) + bar('הכתבה – מילים מתקדמות', r.d3Ok, r.d3.length)}
+        </div>
+        ${!r.skipped ? '<p class="small muted center">המילים שטעית בהן נכנסו לחזרה ב"המילים שלי".</p>' : ''}
+        <button class="btn-wide" id="next">${zeroRec ? '▶ לצעד הראשון' : '▶ לשיעור היומי'}</button>
+        ${zeroRec && LD().zero ? '<p class="center"><a href="#" id="noZero">אני מעדיף את המסלול הרגיל</a></p>' : ''}
+        ${!zeroRec && LD().zero && level === 1 ? '<p class="center small"><a href="#" id="yesZero">מרגיש שזה קשה מדי? עבור למסלול מאפס</a></p>' : ''}`;
+      view.querySelector('#next').addEventListener('click', () => {
+        if (zeroRec) { const fl = lessons()[0]; location.hash = fl ? '#lesson/' + fl.id : '#course'; } else location.hash = '#daily';
+      });
+      const nz = view.querySelector('#noZero');
+      if (nz) nz.addEventListener('click', e => { e.preventDefault(); L.zero = false; L.placeResult.zero = false; S.save(); toast('עברת למסלול הרגיל'); location.hash = '#course'; });
+      const yz = view.querySelector('#yesZero');
+      if (yz) yz.addEventListener('click', e => { e.preventDefault(); startFromZero(); });
+    }
+
+    drawQ();
   }
 
   // ===================================================================
@@ -947,12 +1073,12 @@
     const srcLesson = nl || lessons()[lessons().length - 1];
     if (srcLesson) shuffle(srcLesson.words).slice(0, 4).forEach(w => speakPool.push({ text: w.w, he: w.he }));
     Object.entries(L.speakErr || {}).sort((a, b) => b[1] - a[1]).slice(0, 2).forEach(([w]) => speakPool.push({ text: w, he: (wordInfo(w) || lessonWordInfo(w) || {}).he }));
-    if (speakPool.length < 6) shuffle(LD().words.filter(w => w.lvl === level)).slice(0, 6 - speakPool.length).forEach(w => speakPool.push({ text: w.w, he: w.he }));
+    if (speakPool.length < 6) shuffle(wordsPool().filter(w => w.lvl === level)).slice(0, 6 - speakPool.length).forEach(w => speakPool.push({ text: w.w, he: w.he }));
     if (SR) steps.push({
       icon: '🎤', name: 'קריאה בקול', why: 'רואים מילה וקוראים אותה בקול. ככה מתחזק החיבור בין האותיות לצליל, בכיוון ההפוך מהכתיבה.',
       run: next => startSpeakSession(speakPool, { onFinish: () => next() })
     });
-    const sents = shuffle(LD().dictation.filter(x => x.lvl === level)).slice(0, 2).map(x => ({ s: x.s, he: LD().beginner ? x.he : undefined }));
+    const sents = shuffle(dictPool().filter(x => x.lvl === level)).slice(0, 2).map(x => ({ s: x.s, he: isBeginner() ? x.he : undefined }));
     steps.push({
       icon: '✍️', name: 'הכתבת משפטים', why: 'מיישמים את הכול בתוך משפט שלם, כמו בכתיבה אמיתית.',
       run: next => startSentenceSession(sents, null, () => next())
@@ -1006,7 +1132,7 @@
     if (!B) { location.hash = '#home'; return; }
     if (sub === 'sheet') return renderBoardSheet();
     setTitle('אנגלית ללוח', true);
-    let mode = 'sim', cat = 'all', level = S.settings().level;
+    let mode = 'sim', cat = 'all', level = getLevel();
     const L = S.lang();
     function draw() {
       const cats = B.cats;
@@ -1167,7 +1293,7 @@
           <button class="btn-wide" id="start">התחל ▶</button>
         </div>`;
       view.querySelectorAll('#modeChips .chip').forEach(b => b.addEventListener('click', () => { mode = b.dataset.v; draw(); }));
-      view.querySelectorAll('#lvlChips .chip').forEach(b => b.addEventListener('click', () => { level = +b.dataset.v; S.setSetting('level', level); draw(); }));
+      view.querySelectorAll('#lvlChips .chip').forEach(b => b.addEventListener('click', () => { level = +b.dataset.v; setLevel(level); draw(); }));
       view.querySelectorAll('#topicChips .chip').forEach(b => b.addEventListener('click', () => { topic = b.dataset.v; draw(); }));
       view.querySelector('#start').addEventListener('click', start);
     }
@@ -1175,12 +1301,12 @@
       const fit = x => topic === 'all' || x.t === topic;
       let items;
       if (mode === 'sentences') {
-        items = shuffle(LD().dictation.filter(x => x.lvl === level && fit(x))).slice(0, 5).map(x => ({ text: x.s, sentence: true, he: LD().beginner ? x.he : undefined }));
+        items = shuffle(dictPool().filter(x => x.lvl === level && fit(x))).slice(0, 5).map(x => ({ text: x.s, sentence: true, he: isBeginner() ? x.he : undefined }));
       } else if (mode === 'mine') {
         items = shuffle(S.allCards().filter(c => !c.mastered)).slice(0, 10).map(c => ({ text: c.word, he: c.he || (wordInfo(c.word) || {}).he }));
         if (!items.length) { toast('אין עדיין מילים ברשימה שלך'); return; }
       } else {
-        let pool = LD().words.filter(x => x.lvl === level && fit(x));
+        let pool = wordsPool().filter(x => x.lvl === level && fit(x));
         items = shuffle(pool).slice(0, 10).map(x => ({ text: x.w, he: x.he }));
       }
       startSpeakSession(items, { again: start });
@@ -1425,7 +1551,7 @@
           <button class="btn-wide" id="start">התחל ▶</button>
         </div>`;
       view.querySelectorAll('#modeChips .chip').forEach(b => b.addEventListener('click', () => { mode = b.dataset.v; draw(); }));
-      view.querySelectorAll('#lvlChips .chip').forEach(b => b.addEventListener('click', () => { level = +b.dataset.v; S.setSetting('level', level); draw(); }));
+      view.querySelectorAll('#lvlChips .chip').forEach(b => b.addEventListener('click', () => { level = +b.dataset.v; setLevel(level); draw(); }));
       view.querySelectorAll('#topicChips .chip').forEach(b => b.addEventListener('click', () => { topic = b.dataset.v; draw(); }));
       view.querySelector('#start').addEventListener('click', start);
     }
@@ -1433,13 +1559,13 @@
     function start() {
       const fit = x => (topic === 'all' || x.t === topic);
       if (mode === 'words') {
-        let pool = LD().words.filter(x => x.lvl === level && fit(x));
-        if (pool.length < 10) pool = pool.concat(LD().words.filter(x => x.lvl !== level && fit(x) && Math.abs(x.lvl - level) === 1));
+        let pool = wordsPool().filter(x => x.lvl === level && fit(x));
+        if (pool.length < 10) pool = pool.concat(wordsPool().filter(x => x.lvl !== level && fit(x) && Math.abs(x.lvl - level) === 1));
         const items = shuffle(pool).slice(0, 10).map(x => ({ word: x.w, he: x.he }));
         startWordSession(items, { kind: 'dictation-words', again: start });
       } else {
-        const pool = LD().dictation.filter(x => x.lvl === level && fit(x));
-        startSentenceSession(shuffle(pool).slice(0, 5).map(x => ({ s: x.s, he: LD().beginner ? x.he : undefined })), start);
+        const pool = dictPool().filter(x => x.lvl === level && fit(x));
+        startSentenceSession(shuffle(pool).slice(0, 5).map(x => ({ s: x.s, he: isBeginner() ? x.he : undefined })), start);
       }
     }
     draw();
@@ -1822,7 +1948,7 @@
   let lastWriteText = '';
   function renderWrite() {
     setTitle('כתיבה חופשית', true);
-    const level = S.settings().level;
+    const level = getLevel();
     const prompts = LD().writePrompts;
     let prompt = shuffle(prompts.filter(p => p.lvl === level).concat(prompts))[0];
 
@@ -2014,7 +2140,7 @@
   // ===================================================================
   function renderReadingList() {
     setTitle('קריאה', true);
-    const level = S.settings().level;
+    const level = getLevel();
     const L = S.lang();
     const list = LD().reading.slice().sort((a, b) => (a.lvl === level ? -1 : 0) - (b.lvl === level ? -1 : 0) || a.lvl - b.lvl);
     view.innerHTML = `
@@ -2183,7 +2309,7 @@
     view.innerHTML = `
       <div class="card">
         <h3>רמה</h3>
-        <div class="chips" id="lvl">${[1, 2, 3].map(l => `<button class="chip ${set.level === l ? 'on' : ''}" data-v="${l}">${LEVELS[l]}</button>`).join('')}</div>
+        <div class="chips" id="lvl">${[1, 2, 3].map(l => `<button class="chip ${getLevel() === l ? 'on' : ''}" data-v="${l}">${LEVELS[l]}</button>`).join('')}</div>
       </div>
       <div class="card">
         <h3>מהירות הקראה</h3>
@@ -2215,9 +2341,9 @@
         <h3>איפוס</h3>
         <button class="btn-bad btn-sm" id="reset">איפוס ההתקדמות בשפה הנוכחית</button>
       </div>
-      <p class="center small muted">כותבים נכון · גרסה 0.4</p>`;
+      <p class="center small muted">כותבים נכון · גרסה 0.5</p>`;
 
-    view.querySelectorAll('#lvl .chip').forEach(b => b.addEventListener('click', () => { S.setSetting('level', +b.dataset.v); renderSettings(); }));
+    view.querySelectorAll('#lvl .chip').forEach(b => b.addEventListener('click', () => { setLevel(+b.dataset.v); renderSettings(); }));
     view.querySelectorAll('#goal .chip').forEach(b => b.addEventListener('click', () => { S.setSetting('goal', +b.dataset.v); renderSettings(); }));
     view.querySelector('#rate').addEventListener('change', e => S.setSetting('rate', +e.target.value));
     view.querySelector('#testVoice').addEventListener('click', () => speak('This is how fast I will read.'));

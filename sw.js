@@ -1,6 +1,6 @@
 // שומר את קבצי האפליקציה כדי שתיפתח מהר וגם בלי אינטרנט (חוץ מבדיקת הכתיבה החופשית)
-const CACHE = 'kotvim-v4';
-const FILES = ['./', './index.html', './css/style.css', './js/engine.js', './js/data-en.js', './js/phonics-en.js', './js/board-en.js', './js/data-es.js', './js/data-fr.js', './js/store.js', './js/app.js',
+const CACHE = 'kotvim-v5';
+const FILES = ['./', './index.html', './css/style.css', './js/engine.js', './js/data-en.js', './js/phonics-en.js', './js/board-en.js', './js/zero-en.js', './js/data-es.js', './js/data-fr.js', './js/store.js', './js/app.js',
   './manifest.json', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
